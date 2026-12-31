@@ -36,7 +36,7 @@ pre.mailpv{white-space:pre-wrap;font-family:inherit;font-size:13px;line-height:1
 .dtg{font-size:12px;font-weight:700;padding:3px 9px;border-radius:999px;justify-self:start;white-space:nowrap}.dtg.t-A{background:#f2e3bd;color:#6b521a}.dtg.t-C{background:#d9eadc;color:#24503a}.dtg.t-X,.dtg.t-I{background:#ece7f3;color:#4a3a6b}
 .dnm strong{font-weight:700}.dnm small{display:block;font-size:13px;color:var(--mut)}.dtm{font-weight:700;font-size:16px;white-space:nowrap;color:#3d3d3d}.dl1.lk .dtm::after{content:' 🔒';font-size:11px}
 @media(max-width:520px){.dl1{grid-template-columns:1fr auto}.dl1 .dtg{grid-column:1/-1}}
-</style>
+.ovh{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:26px 0 8px;padding-top:14px;border-top:2px solid var(--line,#e5e0d5)}.ovh h3{margin:0;font-size:22px}.ovh .btn{margin-left:auto}.ovsel .chips{margin-top:8px}</style>
 </head>
 <body>
 <style>
@@ -1011,7 +1011,7 @@ const push=()=>{clearTimeout(pushT);pushT=null;if(!cloud||!S.user)return;const j
 const save=()=>{normAll();guardaVista();if(cloud&&S.user){clearTimeout(pushT);pushT=setTimeout(push,500)}};
 const loadJs=src=>new Promise((ok,ko)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=ko;document.head.appendChild(s)});
 /* ---------- ingreso con cuenta ---------- */
-let AU='load',AUM='',ACC=null,ACCS=[],unsub=[];
+let AU='load',AUM='',ACC=null,ACCS=[],unsub=[],NEWPW=false;
 const db=()=>firebase.firestore(),auth=()=>firebase.auth();
 const cierra=()=>{unsub.forEach(f=>f());unsub=[];clearTimeout(pushT);pushT=null;cloud=null;lastJ='';ACC=null;ACCS=[];S.user=null;Object.assign(S,{cfg:clone(DEFAULT_CFG),locks:{},G:null,pub:null,log:[]});E=null;const m=document.getElementById('dlg');m.hidden=true;m.innerHTML=''};
 const pon=(a,m)=>{AU=a;AUM=m||'';render()};
@@ -1019,14 +1019,15 @@ const carga=j=>{const o=JSON.parse(j);SHARED.forEach(k=>{if(o[k]!==undefined)S[k
 function entra(){const p=ACC.pid&&PB(ACC.pid);if(ACC.rol!=='adm'&&!p){const m='Tu cuenta no está asociada a nadie del equipo. Avísale a administración.';cierra();return pon('no',m)}
   const r=ACC.rol==='adm'?'adm':roleOf(p)==='jefa'?'jefa':'vend';
   S.user={role:r,name:p?dn(p):'Administradora',...(p?{pid:p.id,bid:p.branches[0]}:{})};S.role=r;S.sec='panel';S.jv='mio';S.vview='inicio';S.tkv='dia';S.tab='horario';S.bf='home';AU='ok';FZ='';
+  if(r==='adm'&&!S.cfg.admAdd27){S.cfg.admAdd27=1;[['Carolina Frías','carolina.frias@miplacard.cl'],['Diego Gajardo','diego.gajardo@miplacard.cl']].forEach(([n,m],i)=>{const k=norm0(n).split(' ');if(P().some(q=>k.every(w=>norm0(q.name).includes(w))))return;const base=P().find(q=>q.approver)||{branches:[]};P().push({...clone(base),id:'adm'+Date.now().toString(36)+i,name:n,short:n,email:m,role:'Administración',approver:true,off:[],prefOff:[]})});save()}
   if(r==='adm')unsub.push(db().collection('accesos').onSnapshot(q=>{ACCS=q.docs.map(d=>({uid:d.id,...d.data()}));if(!E&&S.sec==='config')render()},()=>{}));
   if(!S.G||S.G.month!==S.cfg.month)regen();render()}
-async function conCuenta(u){cierra();if(!u)return pon('login');pon('load');
+async function conCuenta(u){cierra();if(!u){NEWPW=false;return pon('login')}if(NEWPW)return pon('nueva');pon('load');
   try{const a=await db().collection('accesos').doc(u.uid).get();if(!a.exists)return pon('no','Tu cuenta todavía no tiene permiso para entrar. Avísale a administración.');
     const ref=db().collection('horarios').doc('main'),snap=await ref.get();if(!auth().currentUser||auth().currentUser.uid!==u.uid)return;ACC=a.data();cloud=ref;
     if(!snap.exists||!snap.data().json)return ACC.rol==='adm'?pon('datos'):pon('no','La app todavía no tiene los datos cargados. Avísale a administración.');
     carga(snap.data().json);entra();oye()
-  }catch(e){cierra();pon('no','No se pudo conectar. Revisa internet y vuelve a intentar.')}}
+  }catch(e){console.error(e);const c=String(e&&(e.code||e.message)||e).slice(0,120);cierra();pon('no',c.includes('permission')?'La nube no dio permiso para leer los datos. Avísale a quien administra la app (detalle: '+c+').':'No se pudo conectar. Revisa internet y vuelve a intentar. (Detalle: '+c+')')}}
 function oye(){unsub.push(cloud.onSnapshot(s=>{if(s.metadata.hasPendingWrites||!s.exists)return;const j=s.data().json;if(!j||j===lastJ)return;carga(j);if(!E)render()},()=>{cierra();pon('no','Se cerró tu acceso o se perdió la conexión.')}))}
 async function primeros(tx){let o;try{o=JSON.parse(tx);if(!o.cfg||!(o.cfg.people||[]).length)throw 0}catch(e){return pon('datos','Ese archivo no es un respaldo válido de la app.')}
   delete o.cfg.adminPin;const j=JSON.stringify(Object.fromEntries(SHARED.map(k=>[k,o[k]===undefined?(k==='log'?[]:k==='locks'?{}:null):o[k]])));
@@ -1034,24 +1035,39 @@ async function primeros(tx){let o;try{o=JSON.parse(tx);if(!o.cfg||!(o.cfg.people
   carga(j);entra();oye()}
 const errAu=c=>({'auth/invalid-email':'Revisa el correo.','auth/user-disabled':'Esta cuenta está desactivada.','auth/too-many-requests':'Muchos intentos. Espera unos minutos.','auth/network-request-failed':'No hay conexión a internet.'}[c]||'Correo o contraseña incorrectos.');
 async function doLogin(){const m=document.getElementById('lmail').value.trim(),c=document.getElementById('lpass').value,b=document.getElementById('lbtn'),pr=document.getElementById('lprev');if(!m||!c){pr.innerHTML='<div class="lbad">Escribe tu correo y tu contraseña</div>';return}
-  b.disabled=true;try{await auth().signInWithEmailAndPassword(m,c)}catch(e){b.disabled=false;pr.innerHTML=`<div class="lbad">${errAu(e.code)}</div>`}}
+  b.disabled=true;NEWPW=/^\d{6}$/.test(c);try{await auth().signInWithEmailAndPassword(m,c)}catch(e){NEWPW=false;b.disabled=false;pr.innerHTML=`<div class="lbad">${errAu(e.code)}</div>`}}
+async function nuevaPw(){const a=document.getElementById('np1').value,c=document.getElementById('np2').value,b=document.getElementById('npbtn'),pr=document.getElementById('lprev');
+  if(a.length<8){pr.innerHTML='<div class="lbad">La contraseña debe tener al menos 8 letras o números</div>';return}
+  if(/^\d{6}$/.test(a)){pr.innerHTML='<div class="lbad">Elige una contraseña distinta a la clave de 6 números</div>';return}
+  if(a!==c){pr.innerHTML='<div class="lbad">Las dos contraseñas no son iguales</div>';return}
+  const u=auth().currentUser;if(!u){NEWPW=false;return pon('login')}
+  b.disabled=true;try{await u.updatePassword(a);NEWPW=false;toast('Contraseña guardada');conCuenta(u)}
+  catch(e){b.disabled=false;pr.innerHTML=`<div class="lbad">${e.code==='auth/weak-password'?'Elige una contraseña más larga.':e.code==='auth/requires-recent-login'?'Vuelve a entrar con tu clave de 6 números e inténtalo de nuevo.':e.code==='auth/network-request-failed'?'No hay conexión a internet.':'No se pudo guardar. Inténtalo de nuevo.'}</div>`}}
 async function olvido(){const m=document.getElementById('lmail').value.trim(),pr=document.getElementById('lprev');if(!m){pr.innerHTML='<div class="lbad">Escribe primero tu correo</div>';return}
   try{await auth().sendPasswordResetEmail(m)}catch(e){if(e.code!=='auth/user-not-found'){pr.innerHTML=`<div class="lbad">${e.code==='auth/invalid-email'||e.code==='auth/network-request-failed'||e.code==='auth/too-many-requests'?errAu(e.code):'No se pudo enviar el correo.'}</div>`;return}}
   pr.innerHTML='<div class="lok">Si el correo tiene cuenta, te llegará un enlace para crear tu contraseña. Revisa también spam.</div>'}
 /* administración crea la cuenta; la persona elige su contraseña con el enlace que le llega */
 async function daAcceso(pid){const p=PB(pid),m=String(p&&p.email||'').trim().toLowerCase();if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m)){toast('Primero escribe su correo');return}
   const ot=firebase.apps.find(a=>a.name==='alta')||firebase.initializeApp(FB,'alta');let nu=null;
-  try{const rnd=btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(24))));await ot.auth().setPersistence('none');nu=(await ot.auth().createUserWithEmailAndPassword(m,rnd)).user;
+  const code=String(crypto.getRandomValues(new Uint32Array(1))[0]%1000000).padStart(6,'0');
+  try{await ot.auth().setPersistence('none');nu=(await ot.auth().createUserWithEmailAndPassword(m,code)).user;
     await db().collection('accesos').doc(nu.uid).set({email:m,pid,rol:roleOf(p)==='adm'?'adm':'equipo'})}
-  catch(e){if(nu)try{await nu.delete()}catch(z){}toast(e.code==='auth/email-already-in-use'?'Ese correo ya tiene una cuenta':'No se pudo crear el acceso');return}
+  catch(e){if(nu)try{await nu.delete()}catch(z){}toast(e.code==='auth/email-already-in-use'?'Ese correo ya tenía una cuenta: usa "Enviar correo para crear su contraseña"':'No se pudo crear el acceso');return}
   finally{ot.auth().signOut().catch(()=>{})}
-  try{await auth().sendPasswordResetEmail(m);toast('Acceso creado. Le llegó un correo para elegir su contraseña')}catch(e){toast('Acceso creado, pero no salió el correo. Usa "Reenviar enlace"')}}
-function accBox(p){const a=ACCS.filter(x=>x.pid===p.id);return`<div class="bar" style="margin-top:12px"><span class="note" style="margin:0">${a.length?`Entra a la app con <strong>${esc(a[0].email)}</strong>`:'Todavía no puede entrar a la app'}</span>${a.length?`<button type="button" class="btn" data-acr="${esc(a[0].email)}">Reenviar enlace</button>${a.some(x=>x.uid===auth().currentUser.uid)?'':`<button type="button" class="btn" data-acx="${esc(p.id)}">Quitar acceso</button>`}`:`<button type="button" class="btn" data-acn="${esc(p.id)}">Crear acceso</button>`}</div>`}
+  const dl=document.getElementById('dlg'),nm=esc(dn(p).split(' ')[0]),url=location.href.split('#')[0].split('?')[0];
+  dl.hidden=false;dl.innerHTML=`<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="act"><h3 id="act">Acceso creado para ${esc(dn(p))}</h3>
+   <p>Envíale estos datos por WhatsApp. No le llega ningún correo.</p>
+   <div class="recbox" style="font-size:17px;line-height:1.6">Link: <strong>${esc(url)}</strong><br>Correo: <strong>${esc(m)}</strong><br>Clave para la primera vez: <strong style="font-size:22px;letter-spacing:.12em">${code}</strong></div>
+   <p class="note">La primera vez que entre con esa clave, la app le pide elegir su propia contraseña. Esta clave no se vuelve a mostrar: cópiala ahora.</p>
+   <div class="bar"><button type="button" class="btn pri" id="accopy" data-tx="${esc(`Hola ${nm}, ya tienes acceso a la app Equipo de Venta de Mi Placard.\nEntra aquí: ${url}\nCorreo: ${m}\nClave para la primera vez: ${code}\nAl entrar, la app te pide elegir tu propia contraseña.`)}">Copiar mensaje para WhatsApp</button><button type="button" class="btn" data-act="dlgclose">Listo</button></div></div>`}
+function accBox(p){const a=ACCS.filter(x=>x.pid===p.id);return`<div class="bar" style="margin-top:12px"><span class="note" style="margin:0">${a.length?`Entra a la app con <strong>${esc(a[0].email)}</strong>`:'Todavía no puede entrar a la app'}</span>${a.length?`<button type="button" class="btn sec" data-acr="${esc(a[0].email)}">Enviar correo para crear su contraseña</button>${a.some(x=>x.uid===auth().currentUser.uid)?'':`<button type="button" class="btn" data-acx="${esc(p.id)}">Quitar acceso</button>`}`:`<button type="button" class="btn" data-acn="${esc(p.id)}">Crear acceso</button>`}</div>`}
 document.addEventListener('click',async e=>{const t=e.target.closest('button');if(!t)return;const d=t.dataset;
   if(d.acn&&S.user&&S.user.role==='adm'){t.disabled=true;await daAcceso(d.acn);t.disabled=false}
   else if(d.acr)auth().sendPasswordResetEmail(d.acr).then(()=>toast('Enlace enviado'),()=>toast('No se pudo enviar'));
   else if(d.acx){if(!d.seg){t.dataset.seg=1;t.textContent='Toca de nuevo para quitar';return}Promise.all(ACCS.filter(a=>a.pid===d.acx).map(a=>db().collection('accesos').doc(a.uid).delete())).then(()=>toast('Acceso quitado'),()=>toast('No se pudo quitar'))}
-  else if(t.id==='lforg')olvido();else if(t.id==='lretry')location.reload()});
+  else if(t.id==='lforg')olvido();else if(t.id==='lretry')location.reload();else if(t.id==='npbtn')nuevaPw();
+  else if(t.id==='accopy')navigator.clipboard.writeText(t.dataset.tx).then(()=>toast('Mensaje copiado: pégalo en WhatsApp'),()=>toast('No se pudo copiar'));
+  else if(d.act==='dlgclose'){const m=document.getElementById('dlg');m.hidden=true;m.innerHTML=''}});
 document.addEventListener('change',e=>{if(e.target.id==='lfile'&&e.target.files[0])e.target.files[0].text().then(primeros)});
 async function initCloud(){try{const v='https://www.gstatic.com/firebasejs/10.12.0/firebase-';await loadJs(v+'app-compat.js');await loadJs(v+'auth-compat.js');await loadJs(v+'firestore-compat.js');
     firebase.initializeApp(FB);auth().languageCode='es';auth().onAuthStateChanged(conCuenta)}catch(e){pon('no','No se pudo conectar. Revisa internet y vuelve a intentar.')}}
@@ -1115,7 +1131,13 @@ if(!S.G||S.G.month!==S.cfg.month)regen();
 S.view=S.view||'mes';if(!S.now){const n=new Date();S.now=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0')}S.wk=S.wk||0;S.day=S.day||'';
 const V=()=>validate(S.cfg,S.G);
 const vis=G=>Object.keys(G.sched).sort().map(p=>p+Object.keys(G.sched[p]).sort().map(d=>{const x=G.sched[p][d];return d+shKey(x)+(x.ot||'')+(x.late||'')}).join()).join('|');
-const status=()=>!S.pub||S.pub.month!==S.cfg.month?'borrador':(vis(S.pub)===vis(S.G)?'publicado':'cambios');
+const pubMo=()=>!!(S.pub&&S.pub.month===S.cfg.month);
+const pubU=()=>!pubMo()?[]:Array.isArray(S.pub.units)?S.pub.units:units().map(u=>u.id);
+const uPeople=u=>P().filter(p=>S.G.sched[p.id]&&p.branches.some(b=>u.ids.includes(b)));
+const uPub=bid=>{const u=unitOf(bid);return!!u&&pubU().includes(u.id)};
+const ustat=u=>{if(!pubU().includes(u.id))return'borrador';const a=uPeople(u);return a.every(p=>S.pub.sched[p.id]&&JSON.stringify(Object.keys(S.pub.sched[p.id]).sort().map(d=>{const x=S.pub.sched[p.id][d];return d+shKey(x)+(x.ot||'')+(x.late||'')}))===JSON.stringify(Object.keys(S.G.sched[p.id]).sort().map(d=>{const x=S.G.sched[p.id][d];return d+shKey(x)+(x.ot||'')+(x.late||'')})))?'publicado':'cambios'};
+const status=()=>{if(!pubMo())return'borrador';const st=units().map(ustat);return st.every(x=>x==='publicado')?'publicado':st.every(x=>x==='borrador')?'borrador':'cambios'};
+const PILL={borrador:'<span class="pill">Borrador · sin publicar</span>',publicado:'<span class="pill pub">Publicado</span>',cambios:'<span class="pill chg">Cambios sin publicar</span>'};
 
 /* ---------- celdas ---------- */
 const units=()=>{const bs=S.cfg.branches,j=(S.cfg.joined||[]).filter(g=>g.length>1&&g.every(id=>BB(id)));const used=new Set(j.flat()),out=[];
@@ -1240,7 +1262,8 @@ const LOGO_A=`<div class="login"><div class="orn"><img class="lg-l" src="data:im
    <h1>Equipo de Venta</h1><p class="ls">Mi Placard · horarios, tareas, novedades y capacitaciones</p>
    `;
 function vLogin(){const b={load:'<h2>Un momento</h2><p>Conectando…</p>',
-   login:`<h2>Bienvenida</h2><p>Entra con tu correo y tu contraseña.</p><label for="lmail">Correo</label><input class="lin" id="lmail" type="email" autocomplete="username"><label for="lpass" style="margin-top:12px">Contraseña</label><input class="lin" id="lpass" type="password" autocomplete="current-password"><div class="lprev" id="lprev" aria-live="polite"></div><button type="button" class="lbtn" id="lbtn" data-act="login">Ingresar →</button><button type="button" class="llink" id="lforg">Crear o recuperar mi contraseña</button>`,
+   login:`<h2>Bienvenida</h2><p>Entra con tu correo del equipo y tu contraseña.</p><p class="note" style="margin-top:-4px">¿Primera vez? Escribe la <strong>clave de 6 números</strong> que te dio administración. Después eliges la tuya.</p><label for="lmail">Correo</label><input class="lin" id="lmail" type="email" autocomplete="username"><label for="lpass" style="margin-top:12px">Contraseña</label><input class="lin" id="lpass" type="password" autocomplete="current-password"><div class="lprev" id="lprev" aria-live="polite"></div><button type="button" class="lbtn" id="lbtn" data-act="login">Ingresar →</button><button type="button" class="llink" id="lforg">Olvidé mi contraseña</button>`,
+   nueva:`<h2>Elige tu contraseña</h2><p>Es la que vas a usar desde ahora para entrar. Mínimo 8 letras o números.</p><label for="np1">Nueva contraseña</label><input class="lin" id="np1" type="password" autocomplete="new-password"><label for="np2" style="margin-top:12px">Repite la contraseña</label><input class="lin" id="np2" type="password" autocomplete="new-password"><div class="lprev" id="lprev" aria-live="polite"></div><button type="button" class="lbtn" id="npbtn">Guardar y entrar →</button><button type="button" class="llink" data-act="logout">Salir</button>`,
    no:`<h2>No se pudo entrar</h2><p>${esc(AUM)}</p><button type="button" class="lbtn" id="lretry">Intentar de nuevo</button><button type="button" class="llink" data-act="logout">Salir de la cuenta</button>`,
    datos:`<h2>Primera vez</h2><p>Elige el archivo de respaldo con los datos del equipo. Se hace una sola vez.</p><label for="lfile">Archivo de datos</label><input class="lin" id="lfile" type="file" accept=".json,application/json"><div class="lprev">${AUM?`<div class="lbad">${esc(AUM)}</div>`:''}</div><button type="button" class="llink" data-act="logout">Salir de la cuenta</button>`}[AU]||'';
   return LOGO_A+`<div class="lcard" id="lform">${b}</div></div>`}
@@ -2036,11 +2059,12 @@ function render0(){
 }
 function unitStats(u,v){const people=P().filter(p=>S.G.sched[p.id]&&p.branches.some(b=>u.ids.includes(b))).length;
   const short=u.ids.reduce((s,id)=>s+Object.values(v.cov[id]||{}).filter(c=>c.n<c.m).length,0);return{people,short}}
-function pubBtn(st){return`<button class="btn pri" data-act="pub" ${st==='publicado'?'disabled':''}>${st==='cambios'?'Publicar cambios':st==='publicado'?'Publicado':'Aprobar y publicar'}</button>`}
+function pubBtn(st,u){if(u){const s2=ustat(u);return`<button class="btn pri" data-act="pub" data-u="${esc(u.id)}" ${s2==='publicado'?'disabled':''}>${s2==='cambios'?'Publicar cambios de '+esc(u.short):s2==='publicado'?esc(u.short)+' publicado':'Aprobar y publicar '+esc(u.short)}</button>`}
+  return`<button class="btn ${S.bf==='home'?'sec':'pri'}" data-act="pub" ${st==='publicado'?'disabled':''}>${st==='publicado'?'Todas publicadas':'Publicar todas las sucursales'}</button>`}
 function vHome(v,st,pill){
-  return`<div class="hhead"><div><h2 class="h3">Horario de ${monLabel(S.cfg.month)}</h2><p class="sub">Elige una sucursal para revisar, generar o editar su horario.</p></div>${pill}</div>
-  <div class="ugrid">${units().map(u=>{const s=unitStats(u,v);return`<button class="ucard" data-unit="${esc(u.id)}"><span class="ucode">${esc(u.short)}</span><strong>${esc(u.name)}</strong><small>${s.people} personas · ${esc(u.zone||'')}</small><span class="ust ${s.short?'bad':'ok'}">${s.short?s.short+' día(s) con falta de gente':'Dotación cubierta'}</span></button>`}).join('')}
-   <button class="ucard all" data-unit="all"><span class="ucode">Todas</span><strong>Todas las sucursales</strong><small>El mes completo de todo el equipo</small><span class="ust">Ver todo</span></button></div>
+  return`<div class="hhead"><div><h2 class="h3">Horario de ${monLabel(S.cfg.month)}</h2><p class="sub">Elige una sucursal para revisar, generar o editar su horario, y publícala cuando esté lista. Cada sucursal se publica por separado.</p></div>${pill}</div>
+  <div class="ugrid">${units().map(u=>{const s=unitStats(u,v);return`<button class="ucard" data-unit="${esc(u.id)}"><span class="ucode">${esc(u.short)}</span><strong>${esc(u.name)}</strong><small>${s.people} personas · ${esc(u.zone||'')}</small>${{borrador:'<span class="ust">Sin publicar</span>',publicado:'<span class="ust ok">Publicado</span>',cambios:'<span class="ust bad">Cambios sin publicar</span>'}[ustat(u)]}<span class="ust ${s.short?'bad':'ok'}">${s.short?s.short+' día(s) con falta de gente':'Dotación cubierta'}</span></button>`}).join('')}
+   <button class="ucard all" data-unit="all"><span class="ucode">Todas</span><strong>Vista general</strong><small>Todas las sucursales una debajo de otra: elige cuáles mirar y edita desde ahí</small><span class="ust">Ver y comparar</span></button></div>
   <div class="hact">${pubBtn(st)}<button class="btn" data-act="regen">Generar todas las sucursales</button></div>
 `}
 const SECS=[['horarios','Horarios','Generar, revisar y publicar el horario de cada sucursal'],['tareas','Tareas','Tareas del día repartidas según quién abre y quién cierra'],['activaciones','Activaciones','Promociones y avisos que les aparecen a las tiendas en una ventana'],['capacitaciones','Capacitaciones','Agendar capacitaciones y ver quién ya las hizo'],['novedades','Resumen del mes','Horarios, tareas, activaciones, capacitaciones, horas y ausencias'],['permisos','Solicitudes','Permisos, vacaciones, cambios de turno, licencias y ausencias'],['asistencia','Asistencia','Llegadas y salidas reales con QR, horas extra y horas del mes'],['config','Configuración de horarios','Sucursales, equipo, reglas, apoyos y feriados']];
@@ -2070,8 +2094,7 @@ function vAdm(){const v=V(),st=status();S.sec=S.sec||'panel';if(S.sec==='reglas'
 function avisosLog(){return`<section class="card"><h2>Avisos enviados</h2><p class="sub">Cada vez que publicas, la app avisa a quienes les cambió el horario. En este prototipo los avisos quedan anotados aquí.</p>
     ${S.log.length?`<ul class="al" style="padding:0">${S.log.slice().reverse().slice(0,30).map(l=>`<li class="info"><span><strong>${esc(l.to)}</strong> ${l.email?`(${esc(l.email)})`:'<em>sin correo registrado</em>'}<br>${esc(l.msg)}</span><small class="note">${esc(l.at)}</small></li>`).join('')}</ul>`:'<p class="empty">Todavía no se ha publicado ningún horario.</p>'}</section>`}
 function vHorarios(v,st){
-  const pill={borrador:'<span class="pill">Borrador · sin publicar</span>',publicado:'<span class="pill pub">Publicado</span>',cambios:'<span class="pill chg">Cambios sin publicar</span>'}[st];
-  const us=units();if(S.bf!=='all'&&S.bf!=='home'&&!UB(S.bf))S.bf='home';
+  const us=units();const pill=PILL[S.bf!=='all'&&S.bf!=='home'&&UB(S.bf)?ustat(UB(S.bf)):st];if(S.bf!=='all'&&S.bf!=='home'&&!UB(S.bf))S.bf='home';
   if(S.bf==='home')return secHead('horarios')+vHome(v,st,pill);
   const u=S.bf==='all'?null:UB(S.bf);const ids=u?u.ids:null;
   const vv={...v,al:v.al.filter(x=>!u||inB(u.id,x)),sug:v.sug.map((s,i)=>({...s,i})).filter(s=>!u||ids.includes(s.to))};
@@ -2079,12 +2102,16 @@ function vHorarios(v,st){
   const tabs=[['horario','Horario'],['alertas',`Revisión${nErr?`<span class="n">${nErr}</span>`:''}`]];
   if(!tabs.some(t=>t[0]===S.tab))S.tab='horario';
   let h=`<div class="uhead"><button class="back" data-unit="home" aria-label="Volver a sucursales">‹ Horarios</button>
-   <select id="bfsel" aria-label="Cambiar sucursal">${[...us.map(x=>[x.id,x.short+' · '+x.name]),['all','Todas las sucursales']].map(([k,t])=>`<option value="${esc(k)}" ${k===S.bf?'selected':''}>${esc(t)}</option>`).join('')}</select>${pill}</div>
-   <div class="uact"><button class="btn" data-act="${u?'regenu':'regen'}">${u?'Generar horario de '+esc(u.short):'Generar todas'}</button>${pubBtn(st)}<button class="btn sec" data-act="printm">Imprimir o descargar el mes</button>${u?`<button class="btn sec" data-cfgs="${esc(u.ids[0])}">Configurar sucursal</button>`:''}</div>
+   <select id="bfsel" aria-label="Cambiar sucursal">${[...us.map(x=>[x.id,x.short+' · '+x.name]),['all','Vista general (todas)']].map(([k,t])=>`<option value="${esc(k)}" ${k===S.bf?'selected':''}>${esc(t)}</option>`).join('')}</select>${pill}</div>
+   <div class="uact"><button class="btn" data-act="${u?'regenu':'regen'}">${u?'Generar horario de '+esc(u.short):'Generar todas'}</button>${pubBtn(st,u)}<button class="btn sec" data-act="printm">Imprimir o descargar el mes</button>${u?`<button class="btn sec" data-cfgs="${esc(u.ids[0])}">Configurar sucursal</button>`:''}</div>
    <nav class="tabs" role="tablist">${tabs.map(([k,t])=>`<button role="tab" data-tab="${k}" aria-selected="${S.tab===k}">${t}</button>`).join('')}</nav>`;
+  const ovAct=()=>{const sel=(S.ovSel||[]).filter(id=>UB(id));return sel.length?us.filter(x=>sel.includes(x.id)):us};
   if(S.tab==='horario'){
+    if(!u){const act=ovAct();h+=`<section class="card ovsel"><h3>Sucursales que quieres ver</h3><div class="chips">${us.map(x=>`<button data-ovs="${esc(x.id)}" aria-pressed="${act.includes(x)}">${esc(x.short)} · ${esc(x.name)}</button>`).join('')}<button data-ovs="*" aria-pressed="${act.length===us.length}">Todas</button></div><p class="note">Toca un turno de cualquier sucursal para cambiarlo. Publica cada sucursal cuando esté lista.</p></section>`}
     h+=obsBox(ids)+(S.view==='ahora'?'':falBox(ids))+viewBar()+(S.view==='ahora'?'':`<div class="bar tools"><button class="lnk" data-act="lic">+ Licencia, ausencia o atraso</button><details class="leg"><summary>Colores y ayuda</summary>${legend}<p class="note">Toca cualquier turno para cambiarlo. El cambio queda fijado y se respeta si vuelves a generar.</p></details></div>`+otSection());
-    h+=branchViews(u?[u]:us,true);
+    if(u)h+=branchViews([u],true);
+    else{const act=ovAct();
+      h+=act.map(x=>`<div class="ovh" id="ov-${esc(x.id)}"><h3>${esc(x.short)} · ${esc(x.name)}</h3>${PILL[ustat(x)]}${pubBtn(st,x)}</div>`+branchViews([x],true)).join('')}
   }
   if(S.tab==='alertas')h+=vAlertas(vv)+vEquidad(v);
   if(S.tab==='informe')h+=vInforme();
@@ -2121,9 +2148,9 @@ function vJefa(bid){const me=S.meJ=jefaOf(bid);
   const jt=me?`<div class="vseg wrapseg jnav" role="group" aria-label="Ver" style="margin-bottom:12px">${[['mio','Mi inicio'],['suc','Horario de la tienda'],['tar','Tareas'],['asi','Asistencia'],['nov','Resumen del mes'],['req','Solicitudes']].map(([k,t])=>`<button data-jv="${k}" aria-pressed="${(S.jv||'mio')===k}">${t}${k==='nov'&&S.pub&&novGet(bid).st==='jefa'&&novGet(bid).log.length?'<span class="n">1</span>':''}${k==='req'&&toVB(unitOf(bid).ids).length?`<span class="n">${toVB(unitOf(bid).ids).length}</span>`:''}</button>`).join('')}</div>`:'';
   const b=unitOf(bid);if(me&&(S.jv||'mio')==='mio')return jt+(b&&(S.vview||'inicio')==='inicio'?avBox(b.ids)+'<button class="btn asb" data-jv="asi">Asistencia y horas de la tienda</button>':'')+vVend(me);if(!b)return'';if(me&&S.jv==='asi')return jt+vAsi(b.ids);
   if(me&&S.jv==='req')return jt+propUI(b.ids)+vReqs(b.ids,false);
-  if(me&&S.jv==='nov')return jt+(S.pub&&S.pub.month===S.cfg.month?vNov(bid):'<section class="card"><p class="empty">El resumen aparece cuando el horario esté publicado.</p></section>');
-  if(me&&S.jv==='tar'&&S.tkv==='est')return jt+tkTabs('est')+vStats([b]);if(me&&S.jv==='tar')return jt+tkTabs('dia')+avBox(b.ids)+(S.pub&&S.pub.month===S.cfg.month?vTasks([b],true):'<section class="card"><p class="empty">Las tareas del día aparecen cuando el horario esté publicado.</p></section>')+trForm(b.ids)+`<section class="card cfg"><details class="jtk" ${S.jtkOpen?'open':''}><summary><strong>Editar las tareas de mi tienda</strong><span class="note"> · cambiar días y horas, o quitar</span></summary><p class="note" style="margin-top:8px">La app reparte las tareas sola cada día según el horario: las de apertura a quien abre, las de cierre a quien cierra y las del día entre quienes estén de turno, de forma pareja. Si un día hace falta, puedes cambiar la responsable o mover la tarea desde la lista de arriba.</p>${b.ids.map(id=>(b.ids.length>1?`<h3 style="margin-top:14px">${esc(BB(id).name)}</h3>`:'')+tasksCfg(id,S.cfg.branches.findIndex(x=>x.id===id))).join('')}</details></section>`;
-  if(!S.pub||S.pub.month!==S.cfg.month)return`<section class="card"><p class="empty">El horario de ${monLabel(S.cfg.month)} todavía no está publicado.<br>Cuando Carla o administración lo aprueben, aparecerá aquí.</p></section>`;
+  if(me&&S.jv==='nov')return jt+(S.pub&&S.pub.month===S.cfg.month&&uPub(bid)?vNov(bid):'<section class="card"><p class="empty">El resumen aparece cuando el horario esté publicado.</p></section>');
+  if(me&&S.jv==='tar'&&S.tkv==='est')return jt+tkTabs('est')+vStats([b]);if(me&&S.jv==='tar')return jt+tkTabs('dia')+avBox(b.ids)+(S.pub&&S.pub.month===S.cfg.month&&uPub(bid)?vTasks([b],true):'<section class="card"><p class="empty">Las tareas del día aparecen cuando el horario esté publicado.</p></section>')+trForm(b.ids)+`<section class="card cfg"><details class="jtk" ${S.jtkOpen?'open':''}><summary><strong>Editar las tareas de mi tienda</strong><span class="note"> · cambiar días y horas, o quitar</span></summary><p class="note" style="margin-top:8px">La app reparte las tareas sola cada día según el horario: las de apertura a quien abre, las de cierre a quien cierra y las del día entre quienes estén de turno, de forma pareja. Si un día hace falta, puedes cambiar la responsable o mover la tarea desde la lista de arriba.</p>${b.ids.map(id=>(b.ids.length>1?`<h3 style="margin-top:14px">${esc(BB(id).name)}</h3>`:'')+tasksCfg(id,S.cfg.branches.findIndex(x=>x.id===id))).join('')}</details></section>`;
+  if(!S.pub||S.pub.month!==S.cfg.month||!uPub(bid))return`<section class="card"><p class="empty">El horario de ${monLabel(S.cfg.month)} todavía no está publicado.<br>Cuando Carla o administración lo aprueben, aparecerá aquí.</p></section>`;
   return jt+`<div class="bar jh"><h2 style="font-size:28px;margin-right:auto">${esc(b.name)} · ${monLabel(S.cfg.month)}</h2><span class="pill pub">Publicado</span></div>${viewBar()}${S.view==='mes'?legend:''}${me&&S.view!=='ahora'?'<p class="note">Toca un turno para proponer un cambio. No se aplica hasta que Carla o Francisca lo confirmen.</p>':''}${branchViews([b],!!me,S.pub)}`}
 function vNum(p,pid,sc,weeks){const ds=monthDays(S.cfg.month),W=ds.filter(d=>WORK(sc[d.date].t)),sum=(f,g)=>W.filter(f).reduce((t,d)=>t+g(sc[d.date]),0),ot=sum(()=>1,x=>x.ot||0),dom=sum(d=>d.dow===6&&!holi(S.cfg,d.date),x=>x.h||0),fer=sum(d=>!!holi(S.cfg,d.date),x=>x.h||0),n=t=>W.filter(d=>sc[d.date].t===t).length,lib=ds.filter(d=>d.dow===6&&!WORK(sc[d.date].t)&&sc[d.date].t!=='I').length;
   const k=(v,t)=>`<div><b>${v}</b>${t}</div>`;
@@ -2435,9 +2462,12 @@ const setK=(k,val)=>{const ps=k.split('.');let o=S.cfg;for(let i=0;i<ps.length-1
   if(ps[0]==='gen'){if(val===true||val===false)o[last]=val?1:0;else{if(val==='')delete o[last];else o[last]=+val;o[last]=gR(S.cfg,last);if(last!=='maxRun'&&+val!==o[last]&&val!=='')toast('El valor permitido va de '+String(GR[last][1]).replace('.',',')+' a '+String(GR[last][2]).replace('.',','));else if(+val!==o[last]&&val!=='')toast('Son entre 3 y 6 días')}return}
   if(last==='offtxt'){o.off=String(val).split(/[,\s]+/).filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(x));return}
   if(['contract','workDays','dailyH','lunch'].includes(last)||ps[2]==='min'||ps[4]==='min'||(ps[2]==='rules'&&last==='min'))val=val===''?0:+val;o[last]=val};
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='lmail'||e.target.id==='lpass')){e.preventDefault();const b=document.getElementById('lbtn');if(b&&!b.disabled)doLogin()}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.id==='np1'||e.target.id==='np2')){e.preventDefault();nuevaPw();return}if(e.key==='Enter'&&(e.target.id==='lmail'||e.target.id==='lpass')){e.preventDefault();const b=document.getElementById('lbtn');if(b&&!b.disabled)doLogin()}});
 document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)return;
   if(tedClick(t))return;if(newClick(t))return;if(novClick(t))return;
+  if(t.dataset.ovs){const all=units().map(u=>u.id),k=t.dataset.ovs;let cur=(S.ovSel||[]).filter(id=>all.includes(id));if(!cur.length)cur=all.slice();
+    if(k==='*')cur=all.slice();else if(cur.length===all.length)cur=[k];else cur=cur.includes(k)?cur.filter(x=>x!==k):[...cur,k];if(!cur.length)cur=all.slice();
+    S.ovSel=cur.length===all.length?[]:cur;save();render();return}
   if(t.dataset.role){if(!S.user||S.user.role!=='adm')return;S.role=t.dataset.role;POPK='';save();render();window.scrollTo(0,0);return}
   if(t.dataset.home){if(!S.user)return;POPK='';S.role=S.user.role;S.sec='panel';S.bf='home';S.tab='horario';S.jv='mio';S.vview='inicio';save();render();window.scrollTo(0,0);return}
   if(t.dataset.tab){S.tab=t.dataset.tab;save();render();return}
@@ -2550,12 +2580,18 @@ document.addEventListener('click',e=>{const t=e.target.closest('button');if(!t)r
     P().forEach(p=>{if(inU(p)||!old.sched[p.id])return;Object.entries(old.sched[p.id]).forEach(([d,x])=>{if((L2[p.id]||{})[d]||x.t==='I'||x.t==='F')return;(L2[p.id]=L2[p.id]||{})[d]=WORK(x.t)?{t:x.t,b:x.b,s:x.s,e:x.e,h:x.h}:{t:x.t==='LS'?'L':x.t}})});
     const G2=generate(S.cfg,L2);P().forEach(p=>{if(!inU(p)&&old.sched[p.id])G2.sched[p.id]=old.sched[p.id]});G2.month=S.cfg.month;S.G=G2;save();render();toast('Horario de '+u.name+' generado');return}
   if(a==='regen'||a==='apply'){regen();if(a==='apply'&&S.sec==='config'){render();toast('Horario de '+monLabel(S.cfg.month)+' generado');return}if(a==='regen'&&S.bf==='home')S.bf='all';S.tab='horario';render();toast('Horario de '+monLabel(S.cfg.month)+' generado');return}
-  if(a==='pub'){const old=S.pub&&S.pub.month===S.cfg.month?S.pub:null;const now=new Date().toLocaleString('es-CL');
-    P().filter(p=>S.G.sched[p.id]).forEach(p=>{let msg;
+  if(a==='pub'){const U=t.dataset.u&&UB(t.dataset.u)?[UB(t.dataset.u)]:units();const now=new Date().toLocaleString('es-CL');
+    const had=pubMo(),prevU=pubU();
+    if(!had){S.pub=clone(S.G);S.pub.sched={};S.pub.units=[]}else if(!Array.isArray(S.pub.units))S.pub.units=prevU.slice();
+    Object.keys(S.G).filter(k=>k!=='sched'&&k!=='units').forEach(k=>{S.pub[k]=clone(S.G[k])});
+    const ps=[...new Set(U.flatMap(uPeople))];
+    ps.forEach(p=>{const old=S.pub.sched[p.id];let msg;
       if(!old)msg=`Tu horario de ${monLabel(S.cfg.month)} ya está publicado.`;
-      else{const ch=monthDays(S.cfg.month).filter(d=>JSON.stringify(old.sched[p.id]?.[d.date]||{})!==JSON.stringify(S.G.sched[p.id][d.date])).map(d=>`${DOWS[d.dow]} ${d.d}`);if(!ch.length)return;msg=`Cambió tu horario: ${ch.join(', ')}.`}
+      else{const ch=monthDays(S.cfg.month).filter(d=>JSON.stringify(old[d.date]||{})!==JSON.stringify(S.G.sched[p.id][d.date])).map(d=>`${DOWS[d.dow]} ${d.d}`);if(!ch.length)return;msg=`Cambió tu horario: ${ch.join(', ')}.`}
       S.log.push({to:p.name,email:p.email,msg,at:now})});
-    S.pub=clone(S.G);save();toast('Horario publicado');render();return}
+    ps.forEach(p=>{S.pub.sched[p.id]=clone(S.G.sched[p.id])});
+    S.pub.units=[...new Set([...S.pub.units,...U.map(u=>u.id)])];
+    save();toast(U.length===1?'Horario de '+U[0].name+' publicado':'Horario de todas las sucursales publicado');render();return}
   if(a==='copy'){navigator.clipboard.writeText(JSON.stringify(fullBk())).then(()=>toast('Respaldo copiado'),()=>toast('No se pudo copiar'));return}
   if(a==='restore'){try{const o=JSON.parse(document.getElementById('bk').value);if(!o.cfg)throw 0;S.cfg=o.cfg;S.locks=o.locks||{};if(o.G){S.G=o.G;S.pub=o.pub||null;S.log=o.log||[];save()}else regen();render();toast('Respaldo restaurado')}catch(err){toast('El respaldo no es válido')}return}
 });
