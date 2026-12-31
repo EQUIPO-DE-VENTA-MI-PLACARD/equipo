@@ -2106,7 +2106,7 @@ function pubBtn(st,u){if(u){const s2=ustat(u);return`<button class="btn pri" dat
   return`<button class="btn ${S.bf==='home'?'sec':'pri'}" data-act="pub" ${st==='publicado'?'disabled':''}>${st==='publicado'?'Todas publicadas':'Publicar todas las sucursales'}</button>`}
 function vHome(v,st,pill){
   return`<div class="hhead"><div><h2 class="h3">Horario de ${monLabel(S.cfg.month)}</h2><p class="sub">Elige una sucursal para revisar, generar o editar su horario, y publícala cuando esté lista. Cada sucursal se publica por separado.</p></div>${pill}</div>
-  <button class="ovgo" data-unit="all"><span><strong>Vista general</strong><small>Todos los horarios del mes, una sucursal debajo de otra. Elige cuáles mirar (2, 3 o todas) y edita los turnos desde ahí.</small></span><em>Abrir ›</em></button>
+  <button class="ovgo" data-unit="all"><span><strong>Vista general</strong><small>Todas las sucursales en una lista. Abre la que quieras revisar y toca los días con ! para resolverlos.</small></span><em>Abrir ›</em></button>
   <div class="ugrid">${units().map(u=>{const s=unitStats(u,v);return`<button class="ucard" data-unit="${esc(u.id)}"><span class="ucode">${esc(u.short)}</span><strong>${esc(u.name)}</strong><small>${s.people} personas · ${esc(u.zone||'')}</small>${{borrador:'<span class="ust">Sin publicar</span>',publicado:'<span class="ust ok">Publicado</span>',cambios:'<span class="ust bad">Cambios sin publicar</span>'}[ustat(u)]}<span class="ust ${s.short?'bad':'ok'}">${s.short?s.short+' día(s) con falta de gente':'Dotación cubierta'}</span></button>`}).join('')}</div>
   <div class="hact">${pubBtn(st)}<button class="btn" data-act="regen">Generar todas las sucursales</button></div>
 `}
@@ -2204,7 +2204,13 @@ function vNum(p,pid,sc,weeks){const ds=monthDays(S.cfg.month),W=ds.filter(d=>WOR
   return`<div class="mhh"><h2>Mis horas</h2><p>${capF(monLabel(S.cfg.month))}, según el horario publicado</p></div>${hrsCard(p.id)}<section class="card"><div class="kpis">${k(fmtH(mesHrs(S.pub,p)-ot),'horas del mes')}${k(W.length,'días de turno')}${k(fmtH(ot),'horas extra')}${k(fmtH(dom),'en domingo')}${k(fmtH(fer),'en feriado')}${k(lib,lib===1?'domingo libre':'domingos libres')}${k(n('A'),'aperturas')}${k(n('C'),'cierres')}${n('X')?k(n('X'),'turnos completos'):''}</div></section>
    <section class="card"><h2>Horas por semana</h2>${weeks.map(w=>{const z=wkSum(S.pub,p,w);return`<div class="whr"><span>${dlab(z.known?z.de:w[0].date)} al ${dlab(z.a)}</span><div class="whx">${wkTx(z)}</div></div>`}).join('')}<p class="note">Las horas extra y las de domingo o feriado se muestran aparte porque llevan recargo.</p></section>`}
 function vVend(pid){const p=PB(pid);if(!p)return'';
-  if(!S.pub||S.pub.month!==S.cfg.month||!S.pub.sched[pid])return`<div class="phone"><div class="hero"><h2>Hola, ${esc(dn(p).split(' ')[0])}</h2><p>${esc(p.role)} · ${p.branches.map(b=>esc((BB(b)||{}).name)).join(' / ')}</p></div>${vInicio(p,pid,null)}${hoyBox(true)}${S.role==='vend'?vMyReqs(pid):''}</div>`;
+  if(!S.pub||S.pub.month!==S.cfg.month||!S.pub.sched[pid]){const vt0=(S.vview==='ahora'?'inicio':S.vview)||'inicio',pubM=S.pub&&S.pub.month===S.cfg.month,
+      msg=(t,x)=>`<section class="card"><h2>${t}</h2><p class="note">${x}</p></section>`,
+      sinH=pubM?`Todavía no tienes turnos en el horario de ${mesN()}. Si crees que es un error, avísale a tu jefa de tienda.`:`Tu horario de ${mesN()} todavía no está publicado. Aparece aquí apenas lo publiquen.`;
+    if(vt0==='perm'&&S.role==='vend')return`<div class="phone">${vMyReqs(pid)}</div>`;
+    if(vt0==='tar'&&S.role==='vend')return`<div class="phone">${msg('Mis tareas',sinH.replace('Aparece aquí','Tus tareas aparecen'))}</div>`;
+    if(vt0!=='inicio')return`<div class="phone">${msg('Mi horario de '+mesN(),sinH)}</div>`;
+    return`<div class="phone"><div class="hero"><h2>Hola, ${esc(dn(p).split(' ')[0])}</h2><p>${esc(p.role)} · ${p.branches.map(b=>esc((BB(b)||{}).name)).join(' / ')}</p></div>${vInicio(p,pid,null)}${hoyBox(true)}</div>`}
   const days=monthDays(S.cfg.month),weeks=weeksOf(days),sc=S.pub.sched[pid];
   const tot=days.reduce((s,d)=>s+(WORK(sc[d.date].t)?sc[d.date].h:0),0),nW=days.filter(d=>WORK(sc[d.date].t)).length,otT=days.reduce((s,d)=>s+(WORK(sc[d.date].t)?(sc[d.date].ot||0):0),0),domT=days.reduce((s,d)=>s+(WORK(sc[d.date].t)&&(d.dow===6||holi(S.cfg,d.date))?sc[d.date].h:0),0);
   const vt=(S.vview==='ahora'?'inicio':S.vview)||'inicio';
